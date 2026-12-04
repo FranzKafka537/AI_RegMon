@@ -48,5 +48,8 @@ po/*~
 # RStudio Connect folder
 rsconnect/
 
-# Archiv
-Archiv/
+# RegMon lokale Laufzeitdateien
+IT-Compliance/pending_items*.json
+IT-Compliance/evaluated_items*.json
+IT-Compliance/latest_report*.html
+IT-Compliance/latest_report_meta*.json

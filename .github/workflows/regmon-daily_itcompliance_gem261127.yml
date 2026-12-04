@@ -1,0 +1,64 @@
+name: RegMon Daily IT-Compliance (Gemini + Brevo)
+
+on:
+  workflow_dispatch:
+    inputs:
+      lookback_days:
+        description: 'Tage rückwirkend prüfen (Standard: 1, z. B. 7 zum Nachbewerten verpasster Tage)'
+        required: false
+        default: '1'
+        type: string
+  # schedule:
+  #   - cron: '23 5 * * *'  # Für Produktivbetrieb aktivieren: täglich 05:23 UTC (06:23 MEZ Winterzeit / 07:23 MESZ Sommerzeit)
+
+permissions:
+  contents: write
+
+concurrency:
+  group: 'repo-update'
+  cancel-in-progress: false
+
+jobs:
+  run-regmon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup R
+        uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: 'release'
+          use-public-rspm: true
+
+      - name: Install system dependencies
+        timeout-minutes: 3
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libcurl4-openssl-dev libssl-dev libxml2-dev
+
+      - name: Install R dependencies
+        timeout-minutes: 8
+        run: |
+          install.packages(c("httr", "dplyr", "lubridate", "jsonlite", "stringr", "readr", "xml2"))
+        shell: Rscript {0}
+
+      - name: Run RegMon IT-Compliance and push history
+        timeout-minutes: 8
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          EMAIL_ADDRESS: ${{ secrets.EMAIL_ADDRESS }}
+          EMAIL_RECIPIENTS_IT: ${{ secrets.EMAIL_RECIPIENTS_IT }}
+          REGMON_LOOKBACK_DAYS: ${{ github.event.inputs.lookback_days || '1' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin "${{ github.ref_name }}"
+          Rscript IT-Compliance/regmon_itcompliance_gem261127.R run
+          git add regulatory_news_history_itcompliance_gem261127.csv
+          git diff --staged --quiet || git commit -m "Auto-update: RegMon history itcompliance $(date '+%Y-%m-%d %H:%M:%S')"
+          git push origin "HEAD:${{ github.ref_name }}"
